@@ -8,6 +8,7 @@ import { LawyersModule } from './lawyers/lawyers.module';
 import { ChatModule } from './chat/chat.module';
 import { BookingsModule } from './bookings/bookings.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { DocumentsModule } from './documents/documents.module';
 
 @Controller('health')
 class HealthController {
@@ -44,6 +45,7 @@ class HealthController {
     ChatModule,
     BookingsModule,
     NotificationsModule,
+    DocumentsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
