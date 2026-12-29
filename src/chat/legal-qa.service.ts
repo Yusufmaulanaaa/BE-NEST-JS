@@ -255,7 +255,7 @@ export class LegalQaService implements OnModuleInit {
       return { reply, intent, category: kategoriPrediksi ?? null, score: skorTerbaik, link: null, question: null, hits: [] };
     }
 
-    const answerText = this.trimAnswer(best.answer, this.answerMaxChars);
+    const answerText = this.cleanAnswer(best.answer, this.answerMaxChars);
     const reply =
       `Kategori hasil klasifikasi: ${kategoriPrediksi}\n\n` +
       `Pertanyaan terkait:\n${best.question}\n\n` +
@@ -309,13 +309,23 @@ export class LegalQaService implements OnModuleInit {
   private cleanAnswer(v: string, max: number): string {
     let t = (v || '').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
     t = t
-      .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '$1')
+      // Gambar markdown ![alt](url) -> hapus
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      // Tautan [teks](url) -> ambil teks saja
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      // Header markdown ##, ###, dll -> hapus tanda #
       .replace(/^#{1,6}\s*/gm, '')
+      // Bold **teks** -> teks
       .replace(/\*\*([^*]+)\*\*/g, '$1')
+      // Italic *teks* -> teks (hindari inti kalimat dengan bintang di akhir)
       .replace(/\*([^*\n]+)\*/g, '$1')
+      // Underline __teks__ atau _teks_ -> teks
       .replace(/_{1,2}([^_\n]+)_{1,2}/g, '$1')
+      // Sisa karakter markdown tunggal
+      .replace(/[*_#]/g, '')
       .replace(/[ \t]+\n/g, '\n')
       .replace(/\n{3,}/g, '\n\n')
+      .replace(/[ \t]{2,}/g, ' ')
       .trim();
     return this.trimAnswer(t, max);
   }

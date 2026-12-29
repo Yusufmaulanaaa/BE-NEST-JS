@@ -16,3 +16,13 @@ export class CreateReviewDto {
   @Type(() => Number) @IsInt() @Min(1) @Max(5) rating: number;
   @IsOptional() @IsString() @MaxLength(500) comment?: string;
 }
+
+/** Data yang boleh diubah lawyer untuk profilnya sendiri. */
+export class UpdateLawyerProfileDto {
+  @IsOptional() @IsString() @MaxLength(100) name?: string;
+  @IsOptional() @IsString() @MaxLength(80) specialty?: string;
+  @IsOptional() @IsString() @MaxLength(80) city?: string;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) @Max(1000000) pricePerHour?: number;
+  @IsOptional() @IsString() @MaxLength(2000) about?: string;
+  @IsOptional() @IsString() @MaxLength(500) photoUrl?: string;
+}

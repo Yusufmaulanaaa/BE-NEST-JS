@@ -2,7 +2,7 @@ import { ConflictException, Injectable, NotFoundException, OnModuleInit } from '
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Lawyer, Review } from './lawyer.entity';
-import { CreateReviewDto, LawyerQueryDto } from './lawyers.dto';
+import { CreateReviewDto, LawyerQueryDto, UpdateLawyerProfileDto } from './lawyers.dto';
 import { LAWYER_SEED, SPECIALTY_KEYWORDS } from './lawyers.seed';
 
 @Injectable()
@@ -82,5 +82,38 @@ export class LawyersService implements OnModuleInit {
     const qb = this.lawyers.createQueryBuilder('l');
     if (specialty) qb.where('l.specialty = :specialty', { specialty });
     return qb.orderBy('l.rating', 'DESC').take(limit).getMany();
+  }
+
+  async updateProfile(userId: string, dto: UpdateLawyerProfileDto) {
+    let lawyer = await this.lawyers.findOne({ where: { userId } });
+    if (!lawyer) {
+      // Buat profil lawyer baru saat pertama kali diupdate oleh user yang berrole lawyer
+      lawyer = this.lawyers.create({
+        id: undefined as unknown as string,
+        name: dto.name ?? 'Pengacara Baru',
+        role: 'Pengacara',
+        specialty: dto.specialty ?? 'Umum',
+        city: dto.city ?? '',
+        rating: 0,
+        reviewCount: 0,
+        experienceYears: 0,
+        casesHandled: 0,
+        pricePerHour: dto.pricePerHour ?? 0,
+        photoUrl: dto.photoUrl ?? '',
+        about: dto.about ?? '',
+        verified: false,
+        practiceAreas: [],
+        userId,
+      });
+    } else {
+      if (dto.name !== undefined) lawyer.name = dto.name.trim();
+      if (dto.specialty !== undefined) lawyer.specialty = dto.specialty.trim();
+      if (dto.city !== undefined) lawyer.city = dto.city.trim();
+      if (dto.pricePerHour !== undefined)
+        lawyer.pricePerHour = Math.round(Number(dto.pricePerHour));
+      if (dto.about !== undefined) lawyer.about = dto.about.trim();
+      if (dto.photoUrl !== undefined) lawyer.photoUrl = dto.photoUrl.trim();
+    }
+    return this.lawyers.save(lawyer);
   }
 }

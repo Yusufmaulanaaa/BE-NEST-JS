@@ -1,7 +1,18 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, JwtAuthGuard } from '../common/auth';
-import { CreateReviewDto, LawyerQueryDto } from './lawyers.dto';
+import { RolesGuard, Roles } from '../common/roles.guard';
+import { CreateReviewDto, LawyerQueryDto, UpdateLawyerProfileDto } from './lawyers.dto';
 import { LawyersService } from './lawyers.service';
 import { AuthService } from '../auth/auth.service';
 
@@ -33,5 +44,16 @@ export class LawyersController {
   ) {
     const me = await this.auth.me(user.id);
     return this.lawyers.addReview(id, { id: me.id, name: me.name }, dto);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('lawyer')
+  @Patch('me')
+  async updateMyProfile(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: UpdateLawyerProfileDto,
+  ) {
+    return this.lawyers.updateProfile(user.id, dto);
   }
 }

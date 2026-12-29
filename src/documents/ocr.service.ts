@@ -27,7 +27,7 @@ export class OcrService {
     const started = Date.now();
     const attempts: string[] = [];
     const requested = (lang || 'ind').trim().slice(0, 30) || 'ind';
-    const langPath = this.config.get<string>('TESSERACT_LANG_PATH');
+    const tessdataPath = this.config.get<string>('TESSERACT_TESSDATA_PATH') ?? this.config.get<string>('TESSERACT_LANG_PATH');
     const workerPath = this.config.get<string>('TESSERACT_WORKER_PATH');
     const corePath = this.config.get<string>('TESSERACT_CORE_PATH');
 
@@ -35,10 +35,12 @@ export class OcrService {
       return { ok: false, text: '', confidence: 0, status: 'disabled', message: 'OCR dinonaktifkan (OCR_ENABLED=false).', language: requested, durationMs: 0 };
     }
 
+    // Jika tidak ada path tessdata lokal, tesseract.js akan mencoba mengunduh model dari URL.
+    // Di environment tanpa jaringan, atur TESSERACT_TESSDATA_PATH ke folder yang berisi file .traineddata.
     const workerOpts = {
       workerPath,
       corePath,
-      langPath: langPath ?? 'https://tessdata.projectnaptha.com/4.0.0',
+      langPath: tessdataPath ?? 'https://tessdata.projectnaptha.com/4.0.0',
       logger: () => undefined,
     };
 
@@ -84,7 +86,7 @@ export class OcrService {
       text: '',
       confidence: 0,
       status: 'error',
-      message: 'OCR tidak tersedia: gagal memuat/menggunakan model bahasa Tesseract.',
+      message: 'OCR tidak tersedia: gagal memuat model bahasa Tesseract. Pastikan jaringan tersedia untuk unduhan tessdata, atau atur TESSERACT_TESSDATA_PATH ke folder berisi file .traineddata secara lokal.',
       language: requested,
       durationMs: Date.now() - started,
       attempts,

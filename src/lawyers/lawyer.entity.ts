@@ -5,6 +5,7 @@ export class Lawyer {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column() name: string;
   @Column() role: string;
+  @Column({ nullable: true, unique: true }) userId?: string;
   @Column() specialty: string;
   @Column() city: string;
   @Column('float') rating: number;
