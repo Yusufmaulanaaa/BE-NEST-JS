@@ -30,6 +30,12 @@ export class ChatController {
     return this.chat.datasetStatus();
   }
 
+  /** Pipeline alur chatbot dari awal (dokumentasi alur konsultasi). */
+  @Get('pipeline')
+  pipeline() {
+    return this.chat.getPipeline();
+  }
+
   @Get('conversations/:id')
   detail(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.chat.detail(user.id, id);

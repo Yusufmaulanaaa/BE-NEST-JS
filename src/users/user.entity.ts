@@ -8,11 +8,7 @@ export class User {
   @Column() name: string;
   @Column({ unique: true }) email: string;
   @Column() passwordHash: string;
-  @Column({
-    type: 'enum',
-    enum: ['client', 'lawyer', 'admin'],
-    default: 'client',
-  })
-  role: UserRole;
+  @Column({ default: 'client' })
+  role: UserRole = 'client';
   @CreateDateColumn() createdAt: Date;
 }

@@ -201,7 +201,7 @@ export class LegalQaService implements OnModuleInit {
     this.loadedAt = Date.now();
   }
 
-  // -- Jawab dari dataset (retrieval dibobot + fallback klasifikasi) --
+  // -- Jawab dari dataset (port chatbot() dari gabungan dataset.ipynb) --
   answer(message: string): LegalQaResult {
     const pesan = String(message ?? '').trim();
     if (!pesan) return { reply: 'Silakan ceritakan masalah hukum yang ingin kamu konsultasikan.', intent: 'kosong', category: null, score: 0, link: null, question: null, hits: [] };
@@ -211,48 +211,62 @@ export class LegalQaService implements OnModuleInit {
     if (intent === 'rekomendasi_advokat') return { reply: 'Saya bisa membantu mengarahkan pencarian bantuan hukum.\n\nSaat ini direktori advokat dan LBH belum terhubung ke sistem, sehingga saya belum bisa memberikan rekomendasi nama atau kontak yang terverifikasi.', intent, category: null, score: 0, link: null, question: null, hits: [] };
     if (!this.qaRows.length) return { reply: 'Dataset hukum lokal belum tersedia di server, jadi saya belum bisa menjawab pertanyaan ini. Silakan coba lagi nanti atau hubungi pengacara HukumIn.', intent, category: null, score: 0, link: null, question: null, hits: [] };
 
-    const category = this.predictCategory(pesan);
-    const hits = this.search(pesan, category);
-    const best = hits[0];
+    // 1) Prediksi kategori (model klasifikasi LinearSVC port dari notebook)
+    const kategoriPrediksi = this.predictCategory(pesan);
+    const kategoriNormal = (kategoriPrediksi || '').trim().toLowerCase();
 
-    if (!best || best.score < this.threshold) {
-      const cls = this.bestClassificationMatch(pesan);
-      if (cls) {
-        const alt = this.search(pesan + ' ' + cls.category, null).find((h) => h.row.categories.some((c) => c.toLowerCase().includes(cls.category.toLowerCase())));
-        const steps = this.categorySteps(cls.category);
-        const src = alt ? ('\n\nRujukan terkait (dataset Legal QA):\n' + alt.row.question + '\n' + this.trimAnswer(alt.row.answer, 700) + '\nSumber: ' + (alt.row.link || '-')) : '';
-        return { reply: 'Kategori perkiraan (dari dataset klasifikasi): ' + cls.category + '\n\nLaporan/kasus serupa: ' + cls.text + '\n\n' + steps + src + '\n\nCatatan: Informasi umum dari dataset HukumIn, bukan nasihat hukum resmi.', intent, category: cls.category, score: alt?.score ?? 0.01, link: alt?.row.link ?? null, question: alt?.row.question ?? cls.text, hits: alt ? [alt] : hits };
-      }
-      const label = category ? ('Kategori sementara: ' + category + '\n\n') : '';
-      return { reply: label + 'Saya belum menemukan penjelasan hukum yang cukup relevan di dataset untuk pertanyaan ini.\n\nAgar saya bisa membantu lebih tepat, ceritakan:\n1. Kronologi kejadian\n2. Waktu dan tempat\n3. Pihak yang terlibat\n4. Bukti/saksi yang ada', intent, category, score: best?.score ?? 0, link: null, question: null, hits };
+    // 2) Filter QA yang kategori-nya cocok dengan prediksi (port kategori_set)
+    const indeksKategori: number[] = [];
+    for (let i = 0; i < this.qaRows.length; i++) {
+      const row = this.qaRows[i];
+      const cocok = row.categories.some((c) => c.trim().toLowerCase() === kategoriNormal);
+      if (cocok) indeksKategori.push(i);
     }
 
-      const answer = this.trimAnswer(best.row.answer, this.answerMaxChars);
-    const rowCategory = this.normalizeCategory(best.row.categories[0] ?? category ?? '-');
-    const refQ = this.cleanRefText(best.row.question);
-    const refTitle = this.cleanRefText(best.row.title);
-    const refBlock = [refTitle, refQ].filter(Boolean).join('\n');
-    const steps = this.categorySteps(rowCategory);
-    const reply = [
-      `Kategori: ${rowCategory}`,
-      '',
-      'Ringkasan jawaban:',
-      this.cleanAnswer(answer, 900),
-      '',
-      'Langkah yang bisa dilakukan:',
-      steps,
-      '',
-      'Referensi dataset:',
-      refBlock || '-',
-      best.row.link ? `Sumber: ${best.row.link}` : '',
-      '',
-      'Catatan: Jawaban diambil dari dataset HukumIn (543 QA + 500 klasifikasi) berdasarkan kemiripan kasus. Ini informasi umum, bukan nasihat hukum resmi.',
-    ]
-      .filter((l, i, a) => !(l === '' && a[i - 1] === ''))
-      .join('\n');
-    return { reply, intent, category: rowCategory, score: best.score, link: best.row.link || null, question: best.row.question, hits };
-  }
+    // 3) Tidak ada referensi QA untuk kategori yang diprediksi
+    if (indeksKategori.length === 0) {
+      const reply = `Kategori sementara: ${kategoriPrediksi || '-'}\n\nBelum tersedia referensi jawaban untuk kategori ini dalam dataset Legal QA.\n\nSilakan ceritakan kronologi kejadian secara lebih lengkap.`;
+      return { reply, intent, category: kategoriPrediksi ?? null, score: 0, link: null, question: null, hits: [] };
+    }
 
+    // 4) Cosine similarity terbaik hanya di dalam kategori yang cocok
+    const queryVec = this.transform(pesan, this.qaIdf);
+    let bestIdx = -1;
+    let bestScore = -1;
+    for (const i of indeksKategori) {
+      const vec = this.qaVectors[i];
+      let s = 0;
+      for (const [term, value] of queryVec) {
+        const other = vec.get(term);
+        if (other !== undefined) s += value * other;
+      }
+      if (s > bestScore) {
+        bestScore = s;
+        bestIdx = i;
+      }
+    }
+
+    const best = this.qaRows[bestIdx];
+    const skorTerbaik = Number(Math.max(0, bestScore).toFixed(3));
+
+    // 5) Batas kemiripan minimum (BATAS_KEMIRIPAN = 0.02)
+    if (skorTerbaik < this.threshold) {
+      const reply = `Kategori sementara: ${kategoriPrediksi || '-'}\n\nSaya belum menemukan penjelasan hukum yang cukup relevan dengan cerita kamu.\n\nAgar saya bisa membantu lebih tepat, ceritakan:\n1. Bagaimana kronologi kejadian?\n2. Kapan dan di mana kejadian berlangsung?\n3. Siapa saja yang terlibat?\n4. Apakah terdapat saksi atau bukti?`;
+      return { reply, intent, category: kategoriPrediksi ?? null, score: skorTerbaik, link: null, question: null, hits: [] };
+    }
+
+    const answerText = this.trimAnswer(best.answer, this.answerMaxChars);
+    const reply =
+      `Kategori hasil klasifikasi: ${kategoriPrediksi}\n\n` +
+      `Pertanyaan terkait:\n${best.question}\n\n` +
+      `Penjelasan hukum:\n${answerText}\n\n` +
+      `Sumber: ${best.link || '-'}\n` +
+      `Skor kemiripan: ${skorTerbaik}\n\n` +
+      `Catatan: Jawaban ini diambil dari dataset Legal QA berdasarkan kemiripan teks. Informasi ini merupakan konsultasi awal dan bukan pengganti nasihat advokat.`;
+
+    const hits: DatasetHit[] = [{ row: best, score: skorTerbaik }];
+    return { reply, intent, category: kategoriPrediksi ?? null, score: skorTerbaik, link: best.link || null, question: best.question, hits };
+  }
   private bestClassificationMatch(text: string): ClassificationRow | null {
     if (!this.classificationRows.length) return null;
     const q = new Set(this.queryTokens(this.normalize(text)));
@@ -551,6 +565,7 @@ export class LegalQaService implements OnModuleInit {
     }
 
     this.clsWeights = W.map((row) => Array.from(row));
+    this.clsIdf = idf;
     this.clsLabels = labels;
   }
 

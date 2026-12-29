@@ -112,6 +112,23 @@ export class ChatService {
     return this.ai.getDatasetStatus();
   }
 
+  getPipeline() {
+    return {
+      name: 'Pipeline Chatbot HukumIn (dari awal)',
+      source: 'gabungan dataset.ipynb (Legal QA 543 + klasifikasi 500)',
+      steps: [
+        { no: 1, name: 'Terima pesan pengguna', detail: 'Pesan divalidasi dan dipotong maksimal 2000 karakter.' },
+        { no: 2, name: 'Deteksi intent', detail: 'Klasifikasikan sapaan / konsultasi / rekomendasi advokat / laporan. Sapaan, konsultasi, dan advokat dijawab langsung tanpa mencari dataset.' },
+        { no: 3, name: 'Prediksi kategori kasus', detail: 'Model klasifikasi (LinearSVC port dari notebook) memprediksi kategori laporan (mis. Penipuan, Penganiayaan, Pencurian, Pencemaran Nama Baik).' },
+        { no: 4, name: 'Filter dataset QA per kategori', detail: 'Hanya entri Legal QA yang kategorinya cocok dengan prediksi yang dipakai (port kategori_set dari notebook).' },
+        { no: 5, name: 'Cari kemiripan (cosine TF-IDF)', detail: 'Hitung cosine similarity antara vektor pesan dan vektor QA dalam kategori yang cocok (TfidfVectorizer ngram 1-2, sublinear tf).' },
+        { no: 6, name: 'Terapkan ambang kemiripan', detail: 'Jika skor terbaik < BATAS_KEMIRIPAN (0.02), berikan respons "belum cukup relevan" dan minta kronologi lebih lengkap.' },
+        { no: 7, name: "Susun jawaban akhir", detail: 'Format: Kategori hasil klasifikasi, Pertanyaan terkait, Penjelasan hukum, Sumber, Skor kemiripan, Catatan (bukan nasihat hukum resmi).' },
+        { no: 8, name: 'Simpan riwayat percakapan', detail: 'Pesan user dan jawaban asisten disimpan ke database (Conversation + Message) dengan conversationId, sehingga riwayat dapat dimuat kembali.' },
+      ],
+    };
+  }
+
   async detail(userId: string, id: string) {
     const conv = await this.ownConversation(userId, id);
     const messages = await this.msgs.find({ where: { conversationId: id }, order: { id: 'ASC' } });
