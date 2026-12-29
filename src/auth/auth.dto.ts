@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 const normalizeEmail = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
@@ -14,4 +14,13 @@ export class RegisterDto {
 export class LoginDto {
   @Transform(normalizeEmail) @IsEmail() email: string;
   @IsString() @MaxLength(72) password: string;
+}
+
+export class UpdateUserRoleDto {
+  @IsOptional() @IsString() name?: string;
+  @IsOptional() @IsIn(['client', 'lawyer', 'admin']) role?: string;
+}
+
+export class VerifyLawyerDto {
+  @IsOptional() @IsBoolean() verified?: boolean;
 }

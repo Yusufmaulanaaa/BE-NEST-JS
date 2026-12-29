@@ -10,8 +10,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
-import { User } from '../users/user.entity';
-import { LoginDto, RegisterDto } from './auth.dto';
+import { User, UserRole } from '../users/user.entity';
+import { LoginDto, RegisterDto, UpdateUserRoleDto } from './auth.dto';
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -83,5 +83,31 @@ export class AuthService implements OnModuleInit {
     const user = await this.users.findOne({ where: { id } });
     if (!user) throw new NotFoundException('Pengguna tidak ditemukan');
     return this.publicUser(user);
+  }
+
+  async getAllUsers() {
+    return this.users.find({ order: { createdAt: 'DESC' } });
+  }
+
+  async updateUserRole(id: string, dto: UpdateUserRoleDto) {
+    const user = await this.users.findOne({ where: { id } });
+    if (!user) throw new NotFoundException('Pengguna tidak ditemukan');
+    if (dto.name !== undefined) user.name = dto.name.trim();
+    if (dto.role !== undefined) user.role = dto.role as UserRole;
+    return this.users.save(user);
+  }
+
+  async deleteUser(id: string) {
+    const user = await this.users.findOne({ where: { id } });
+    if (!user) throw new NotFoundException('Pengguna tidak ditemukan');
+    await this.users.remove(user);
+    return { id };
+  }
+
+  async updateMyProfile(id: string, name: string) {
+    const user = await this.users.findOne({ where: { id } });
+    if (!user) throw new NotFoundException('Pengguna tidak ditemukan');
+    if (name && name.trim()) user.name = name.trim();
+    return this.users.save(user);
   }
 }

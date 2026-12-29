@@ -12,7 +12,7 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, JwtAuthGuard } from '../common/auth';
 import { RolesGuard, Roles } from '../common/roles.guard';
-import { CreateReviewDto, LawyerQueryDto, UpdateLawyerProfileDto } from './lawyers.dto';
+import { CreateReviewDto, LawyerQueryDto, UpdateLawyerProfileDto, VerifyLawyerDto } from './lawyers.dto';
 import { LawyersService } from './lawyers.service';
 import { AuthService } from '../auth/auth.service';
 
@@ -55,5 +55,16 @@ export class LawyersController {
     @Body() dto: UpdateLawyerProfileDto,
   ) {
     return this.lawyers.updateProfile(user.id, dto);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Patch(':id/verify')
+  async verifyLawyer(
+    @Param('id') id: string,
+    @Body() dto: VerifyLawyerDto,
+  ) {
+    return this.lawyers.verifyLawyer(id, dto.verified ?? true);
   }
 }

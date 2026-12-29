@@ -1,9 +1,19 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { AuthUser, CurrentUser, JwtAuthGuard } from '../common/auth';
+import { RolesGuard, Roles } from '../common/roles.guard';
 import { AuthService } from './auth.service';
-import { LoginDto, RegisterDto } from './auth.dto';
+import { LoginDto, RegisterDto, UpdateUserRoleDto } from './auth.dto';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -27,5 +37,36 @@ export class AuthController {
   @Get('me')
   me(@CurrentUser() user: AuthUser) {
     return this.auth.me(user.id);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Patch('me')
+  updateMyProfile(@CurrentUser() user: AuthUser, @Body() dto: UpdateUserRoleDto) {
+    return this.auth.updateMyProfile(user.id, dto.name ?? '');
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Get('users')
+  listUsers() {
+    return this.auth.getAllUsers();
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Patch('users/:id')
+  updateUser(@Param('id') id: string, @Body() dto: UpdateUserRoleDto) {
+    return this.auth.updateUserRole(id, dto);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Delete('users/:id')
+  removeUser(@Param('id') id: string) {
+    return this.auth.deleteUser(id);
   }
 }

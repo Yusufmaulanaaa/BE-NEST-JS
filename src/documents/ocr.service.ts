@@ -27,6 +27,7 @@ export class OcrService {
     const started = Date.now();
     const attempts: string[] = [];
     const requested = (lang || 'ind').trim().slice(0, 30) || 'ind';
+
     const tessdataPath = this.config.get<string>('TESSERACT_TESSDATA_PATH') ?? this.config.get<string>('TESSERACT_LANG_PATH');
     const workerPath = this.config.get<string>('TESSERACT_WORKER_PATH');
     const corePath = this.config.get<string>('TESSERACT_CORE_PATH');
@@ -35,14 +36,17 @@ export class OcrService {
       return { ok: false, text: '', confidence: 0, status: 'disabled', message: 'OCR dinonaktifkan (OCR_ENABLED=false).', language: requested, durationMs: 0 };
     }
 
-    // Jika tidak ada path tessdata lokal, tesseract.js akan mencoba mengunduh model dari URL.
-    // Di environment tanpa jaringan, atur TESSERACT_TESSDATA_PATH ke folder yang berisi file .traineddata.
-    const workerOpts = {
-      workerPath,
-      corePath,
-      langPath: tessdataPath ?? 'https://tessdata.projectnaptha.com/4.0.0',
+    // tesseract.js v7 hanya menerima langPath sebagai URL, bukan path filesystem lokal.
+    // Jika user memberikan path lokal, gunakan default URL (unduh dari jaringan).
+    const isUrl = tessdataPath && (tessdataPath.startsWith('http://') || tessdataPath.startsWith('https://'));
+    const workerOpts: any = {
       logger: () => undefined,
     };
+    if (workerPath) workerOpts.workerPath = workerPath;
+    if (corePath) workerOpts.corePath = corePath;
+    if (isUrl) {
+      workerOpts.langPath = tessdataPath;
+    }
 
     const tryLang = async (l: string): Promise<OcrResult | null> => {
       attempts.push(l);

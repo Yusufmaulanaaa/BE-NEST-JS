@@ -80,6 +80,7 @@ export interface LegalQaStatus {
 }
 
 const DEFAULT_THRESHOLD = 0.02;
+const MIN_QA_CONFIDENCE = 0.05;
 
 @Injectable()
 export class LegalQaService implements OnModuleInit {
@@ -206,7 +207,7 @@ export class LegalQaService implements OnModuleInit {
     const pesan = String(message ?? '').trim();
     if (!pesan) return { reply: 'Silakan ceritakan masalah hukum yang ingin kamu konsultasikan.', intent: 'kosong', category: null, score: 0, link: null, question: null, hits: [] };
     const intent = this.detectIntent(pesan);
-    if (intent === 'sapaan') return { reply: 'Halo! Selamat datang di layanan konsultasi hukum awal.\n\nKamu bisa menceritakan masalah hukum atau menanyakan informasi hukum yang ingin kamu ketahui.', intent, category: null, score: 0, link: null, question: null, hits: [] };
+    if (intent === 'sapaan') return { reply: 'Halo! Saya adalah asisten hukum HukumIn, siap membantu kamu dalam konsultasi hukum awal.\n\nKamu bisa:\n1. Menceritakan masalah hukum yang sedang kamu hadapi.\n2. Menanyakan informasi hukum.\n3. Meminta rekomendasi pengacara.\n\nAda yang bisa saya bantu?', intent, category: null, score: 0, link: null, question: null, hits: [] };
     if (intent === 'konsultasi') return { reply: 'Tentu, saya siap membantu kamu memulai konsultasi hukum.\n\nKamu bisa:\n1. Menceritakan masalah hukum yang sedang kamu hadapi.\n2. Meminta informasi mengenai advokat atau LBH.\n\nCeritakan kebutuhanmu terlebih dahulu.', intent, category: null, score: 0, link: null, question: null, hits: [] };
     if (intent === 'rekomendasi_advokat') return { reply: 'Saya bisa membantu mengarahkan pencarian bantuan hukum.\n\nSaat ini direktori advokat dan LBH belum terhubung ke sistem, sehingga saya belum bisa memberikan rekomendasi nama atau kontak yang terverifikasi.', intent, category: null, score: 0, link: null, question: null, hits: [] };
     if (!this.qaRows.length) return { reply: 'Dataset hukum lokal belum tersedia di server, jadi saya belum bisa menjawab pertanyaan ini. Silakan coba lagi nanti atau hubungi pengacara HukumIn.', intent, category: null, score: 0, link: null, question: null, hits: [] };
@@ -249,23 +250,24 @@ export class LegalQaService implements OnModuleInit {
     const best = this.qaRows[bestIdx];
     const skorTerbaik = Number(Math.max(0, bestScore).toFixed(3));
 
-    // 5) Batas kemiripan minimum (BATAS_KEMIRIPAN = 0.02)
-    if (skorTerbaik < this.threshold) {
+    // 5) Batas kemiripan minimum (BATAS_KEMIRIPAN = 0.02) + confidence minimum untuk QA relevan
+    if (skorTerbaik < this.threshold || skorTerbaik < MIN_QA_CONFIDENCE) {
       const reply = `Kategori sementara: ${kategoriPrediksi || '-'}\n\nSaya belum menemukan penjelasan hukum yang cukup relevan dengan cerita kamu.\n\nAgar saya bisa membantu lebih tepat, ceritakan:\n1. Bagaimana kronologi kejadian?\n2. Kapan dan di mana kejadian berlangsung?\n3. Siapa saja yang terlibat?\n4. Apakah terdapat saksi atau bukti?`;
       return { reply, intent, category: kategoriPrediksi ?? null, score: skorTerbaik, link: null, question: null, hits: [] };
     }
 
     const answerText = this.cleanAnswer(best.answer, this.answerMaxChars);
+    const questionText = this.cleanAnswer(best.question, 500);
     const reply =
       `Kategori hasil klasifikasi: ${kategoriPrediksi}\n\n` +
-      `Pertanyaan terkait:\n${best.question}\n\n` +
+      `Pertanyaan terkait:\n${questionText}\n\n` +
       `Penjelasan hukum:\n${answerText}\n\n` +
       `Sumber: ${best.link || '-'}\n` +
       `Skor kemiripan: ${skorTerbaik}\n\n` +
       `Catatan: Jawaban ini diambil dari dataset Legal QA berdasarkan kemiripan teks. Informasi ini merupakan konsultasi awal dan bukan pengganti nasihat advokat.`;
 
     const hits: DatasetHit[] = [{ row: best, score: skorTerbaik }];
-    return { reply, intent, category: kategoriPrediksi ?? null, score: skorTerbaik, link: best.link || null, question: best.question, hits };
+    return { reply, intent, category: kategoriPrediksi ?? null, score: skorTerbaik, link: best.link || null, question: questionText, hits };
   }
   private bestClassificationMatch(text: string): ClassificationRow | null {
     if (!this.classificationRows.length) return null;
@@ -323,6 +325,9 @@ export class LegalQaService implements OnModuleInit {
       .replace(/_{1,2}([^_\n]+)_{1,2}/g, '$1')
       // Sisa karakter markdown tunggal
       .replace(/[*_#]/g, '')
+      // Karakter pengganti encoding rusak (mojibake) -> hapus
+      .replace(/\ufffd/g, '')
+      .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
       .replace(/[ \t]+\n/g, '\n')
       .replace(/\n{3,}/g, '\n\n')
       .replace(/[ \t]{2,}/g, ' ')
@@ -346,11 +351,27 @@ export class LegalQaService implements OnModuleInit {
   // ── Deteksi intent (port deteksi_intent) ──────────────────
   private detectIntent(pesan: string): LegalIntent {
     const text = pesan.toLowerCase().trim();
-    const kataSapaan = [
+    // Single-word sapaan (dengan batas kata)
+    const kataSapaanTunggal = [
       'hai', 'halo', 'hello', 'hi',
+    ];
+    // Frasa sapaan / identitas bot (cocokkan substring sederhana)
+    const frasaSapaan = [
       'selamat pagi', 'selamat siang',
       'selamat sore', 'selamat malam',
+      'siapa kamu', 'siapa anda', 'kamu siapa', 'anda siapa',
+      'dengan siapa', 'berbicara sama',
+      'aku bicara sama siapa', 'saya bicara sama siapa',
+      'bicara sama siapa', 'ngobrol sama siapa',
+      'ngobrol',
     ];
+
+    for (const kata of kataSapaanTunggal) {
+      if (new RegExp(`(?<!\\w)${this.escapeRe(kata)}(?!\\w)`, 'u').test(text)) return 'sapaan';
+    }
+    for (const frasa of frasaSapaan) {
+      if (text.includes(frasa)) return 'sapaan';
+    }
     const kataKonsultasi = [
       'saya mau konsultasi',
       'aku mau konsultasi',
@@ -366,9 +387,6 @@ export class LegalQaService implements OnModuleInit {
       'lbh', 'cari pengacara',
     ];
 
-    for (const kata of kataSapaan) {
-      if (new RegExp(`(?<!\\w)${this.escapeRe(kata)}(?!\\w)`, 'u').test(text)) return 'sapaan';
-    }
     if (kataKonsultasi.some((k) => text.includes(k))) return 'konsultasi';
     if (kataAdvokat.some((k) => text.includes(k))) return 'rekomendasi_advokat';
     return 'laporan';

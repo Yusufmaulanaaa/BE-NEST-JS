@@ -2,7 +2,7 @@ import { ConflictException, Injectable, NotFoundException, OnModuleInit } from '
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Lawyer, Review } from './lawyer.entity';
-import { CreateReviewDto, LawyerQueryDto, UpdateLawyerProfileDto } from './lawyers.dto';
+import { CreateReviewDto, LawyerQueryDto, UpdateLawyerProfileDto, VerifyLawyerDto } from './lawyers.dto';
 import { LAWYER_SEED, SPECIALTY_KEYWORDS } from './lawyers.seed';
 
 @Injectable()
@@ -114,6 +114,13 @@ export class LawyersService implements OnModuleInit {
       if (dto.about !== undefined) lawyer.about = dto.about.trim();
       if (dto.photoUrl !== undefined) lawyer.photoUrl = dto.photoUrl.trim();
     }
+    return this.lawyers.save(lawyer);
+  }
+
+  async verifyLawyer(id: string, verified: boolean) {
+    const lawyer = await this.lawyers.findOne({ where: { id } });
+    if (!lawyer) throw new NotFoundException('Pengacara tidak ditemukan');
+    lawyer.verified = verified;
     return this.lawyers.save(lawyer);
   }
 }
