@@ -1,4 +1,11 @@
-import { ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { Repository } from 'typeorm';
@@ -7,11 +14,38 @@ import { User } from '../users/user.entity';
 import { LoginDto, RegisterDto } from './auth.dto';
 
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleInit {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     @InjectRepository(User) private readonly users: Repository<User>,
     private readonly jwt: JwtService,
   ) {}
+
+  async onModuleInit() {
+    await this.seedDefaultUsers();
+  }
+
+  private async seedDefaultUsers() {
+    const seeds = [
+      { name: 'Klien Contoh', email: 'client@hukumin.id', password: 'client123', role: 'client' as const },
+      { name: 'Pengacara Contoh', email: 'lawyer@hukumin.id', password: 'lawyer123', role: 'lawyer' as const },
+      { name: 'Admin Contoh', email: 'admin@hukumin.id', password: 'admin123', role: 'admin' as const },
+    ];
+    for (const s of seeds) {
+      const exists = await this.users.findOne({ where: { email: s.email } });
+      if (exists) continue;
+      await this.users.save(
+        this.users.create({
+          name: s.name,
+          email: s.email,
+          passwordHash: await bcrypt.hash(s.password, 10),
+          role: s.role,
+        }),
+      );
+      this.logger.log(`Seed user created: ${s.email} (${s.role})`);
+    }
+  }
 
   private publicUser(u: User) {
     return { id: u.id, name: u.name, email: u.email, role: u.role };

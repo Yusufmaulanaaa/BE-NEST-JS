@@ -20,7 +20,12 @@ export const SCAN_RESULT_LIMITS = {
   maxFileBytes: 10 * 1024 * 1024,
   maxTextLength: 20000,
   maxSide: 1400,
+  allowedMimeTypes: ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf'],
 } as const;
+
+export function isAllowedMimeType(mimeType: string): boolean {
+  return (SCAN_RESULT_LIMITS.allowedMimeTypes as readonly string[]).includes(mimeType.toLowerCase());
+}
 
 export const SCAN_STEPS = [
   'Resize & normalisasi ukuran',

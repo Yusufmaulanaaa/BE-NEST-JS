@@ -17,7 +17,12 @@ async function bootstrap() {
       .addBearerAuth()
       .build(),
   );
-  SwaggerModule.setup('docs', app, doc);
+  const isProd = process.env.NODE_ENV === 'production';
+  if (!isProd) {
+    SwaggerModule.setup('docs', app, doc);
+  } else {
+    // Dokumentasi API dinonaktifkan di production agar tidak bocorkan struktur endpoint.
+  }
 
   const port = Number(process.env.PORT ?? 3000);
   await app.listen(port);
