@@ -84,36 +84,38 @@ export class LawyersService implements OnModuleInit {
     return qb.orderBy('l.rating', 'DESC').take(limit).getMany();
   }
 
+  async getOrCreateProfile(userId: string, fallbackName: string) {
+    const existing = await this.lawyers.findOne({ where: { userId } });
+    if (existing) return existing;
+    const defaultPrice = 300000;
+    const created = this.lawyers.create({
+      name: fallbackName?.trim() || 'Pengacara Baru',
+      role: 'Pengacara',
+      specialty: 'Umum',
+      city: '',
+      rating: 0,
+      reviewCount: 0,
+      experienceYears: 0,
+      casesHandled: 0,
+      pricePerHour: defaultPrice,
+      photoUrl: '',
+      about: '',
+      verified: false,
+      practiceAreas: [],
+      userId,
+    });
+    return this.lawyers.save(created);
+  }
+
   async updateProfile(userId: string, dto: UpdateLawyerProfileDto) {
-    let lawyer = await this.lawyers.findOne({ where: { userId } });
-    if (!lawyer) {
-      // Buat profil lawyer baru saat pertama kali diupdate oleh user yang berrole lawyer
-      lawyer = this.lawyers.create({
-        id: undefined as unknown as string,
-        name: dto.name ?? 'Pengacara Baru',
-        role: 'Pengacara',
-        specialty: dto.specialty ?? 'Umum',
-        city: dto.city ?? '',
-        rating: 0,
-        reviewCount: 0,
-        experienceYears: 0,
-        casesHandled: 0,
-        pricePerHour: dto.pricePerHour ?? 0,
-        photoUrl: dto.photoUrl ?? '',
-        about: dto.about ?? '',
-        verified: false,
-        practiceAreas: [],
-        userId,
-      });
-    } else {
-      if (dto.name !== undefined) lawyer.name = dto.name.trim();
-      if (dto.specialty !== undefined) lawyer.specialty = dto.specialty.trim();
-      if (dto.city !== undefined) lawyer.city = dto.city.trim();
-      if (dto.pricePerHour !== undefined)
-        lawyer.pricePerHour = Math.round(Number(dto.pricePerHour));
-      if (dto.about !== undefined) lawyer.about = dto.about.trim();
-      if (dto.photoUrl !== undefined) lawyer.photoUrl = dto.photoUrl.trim();
-    }
+    const lawyer = await this.getOrCreateProfile(userId, dto.name ?? 'Pengacara Baru');
+    if (dto.name !== undefined && dto.name.trim()) lawyer.name = dto.name.trim();
+    if (dto.specialty !== undefined) lawyer.specialty = dto.specialty.trim();
+    if (dto.city !== undefined) lawyer.city = dto.city.trim();
+    if (dto.pricePerHour !== undefined)
+      lawyer.pricePerHour = Math.round(Number(dto.pricePerHour));
+    if (dto.about !== undefined) lawyer.about = dto.about.trim();
+    if (dto.photoUrl !== undefined) lawyer.photoUrl = dto.photoUrl.trim();
     return this.lawyers.save(lawyer);
   }
 

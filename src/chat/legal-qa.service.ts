@@ -212,62 +212,41 @@ export class LegalQaService implements OnModuleInit {
     if (intent === 'rekomendasi_advokat') return { reply: 'Saya bisa membantu mengarahkan pencarian bantuan hukum.\n\nSaat ini direktori advokat dan LBH belum terhubung ke sistem, sehingga saya belum bisa memberikan rekomendasi nama atau kontak yang terverifikasi.', intent, category: null, score: 0, link: null, question: null, hits: [] };
     if (!this.qaRows.length) return { reply: 'Dataset hukum lokal belum tersedia di server, jadi saya belum bisa menjawab pertanyaan ini. Silakan coba lagi nanti atau hubungi pengacara HukumIn.', intent, category: null, score: 0, link: null, question: null, hits: [] };
 
-    // 1) Prediksi kategori (model klasifikasi LinearSVC port dari notebook)
+    // 1) Prediksi kategori (kata kunci terlebih dahulu, model ML sebagai cadangan)
     const kategoriPrediksi = this.predictCategory(pesan);
-    const kategoriNormal = (kategoriPrediksi || '').trim().toLowerCase();
 
-    // 2) Filter QA yang kategori-nya cocok dengan prediksi (port kategori_set)
-    const indeksKategori: number[] = [];
-    for (let i = 0; i < this.qaRows.length; i++) {
-      const row = this.qaRows[i];
-      const cocok = row.categories.some((c) => c.trim().toLowerCase() === kategoriNormal);
-      if (cocok) indeksKategori.push(i);
+    // 2) Cari jawaban terbaik di dalam kategori yang diprediksi
+    let allowed = kategoriPrediksi ? [kategoriPrediksi] : null;
+    let hits = this.search(pesan, allowed);
+
+    // 3) Jika kategori diprediksi tapi tidak ada hit, coba mencari di semua kategori (fallback global)
+    if ((!hits || hits.length === 0) && kategoriPrediksi) {
+      hits = this.search(pesan, null);
     }
 
-    // 3) Tidak ada referensi QA untuk kategori yang diprediksi
-    if (indeksKategori.length === 0) {
-      const reply = `Kategori sementara: ${kategoriPrediksi || '-'}\n\nBelum tersedia referensi jawaban untuk kategori ini dalam dataset Legal QA.\n\nSilakan ceritakan kronologi kejadian secara lebih lengkap.`;
-      return { reply, intent, category: kategoriPrediksi ?? null, score: 0, link: null, question: null, hits: [] };
-    }
+    const best = hits?.[0];
+    const skorTerbaik = best ? Number(Math.max(0, best.score).toFixed(3)) : 0;
 
-    // 4) Cosine similarity terbaik hanya di dalam kategori yang cocok
-    const queryVec = this.transform(pesan, this.qaIdf);
-    let bestIdx = -1;
-    let bestScore = -1;
-    for (const i of indeksKategori) {
-      const vec = this.qaVectors[i];
-      let s = 0;
-      for (const [term, value] of queryVec) {
-        const other = vec.get(term);
-        if (other !== undefined) s += value * other;
-      }
-      if (s > bestScore) {
-        bestScore = s;
-        bestIdx = i;
-      }
-    }
-
-    const best = this.qaRows[bestIdx];
-    const skorTerbaik = Number(Math.max(0, bestScore).toFixed(3));
-
-    // 5) Batas kemiripan minimum (BATAS_KEMIRIPAN = 0.02) + confidence minimum untuk QA relevan
-    if (skorTerbaik < this.threshold || skorTerbaik < MIN_QA_CONFIDENCE) {
+    // 4) Batas kemiripan minimum (BATAS_KEMIRIPAN = 0.02) + confidence minimum untuk QA relevan
+    if (!best || skorTerbaik < this.threshold || skorTerbaik < MIN_QA_CONFIDENCE) {
       const reply = `Kategori sementara: ${kategoriPrediksi || '-'}\n\nSaya belum menemukan penjelasan hukum yang cukup relevan dengan cerita kamu.\n\nAgar saya bisa membantu lebih tepat, ceritakan:\n1. Bagaimana kronologi kejadian?\n2. Kapan dan di mana kejadian berlangsung?\n3. Siapa saja yang terlibat?\n4. Apakah terdapat saksi atau bukti?`;
       return { reply, intent, category: kategoriPrediksi ?? null, score: skorTerbaik, link: null, question: null, hits: [] };
     }
 
-    const answerText = this.cleanAnswer(best.answer, this.answerMaxChars);
-    const questionText = this.cleanAnswer(best.question, 500);
+    const row = best.row;
+    const kategoriAkhir = row.categories[0] ?? kategoriPrediksi ?? null;
+    const answerText = this.cleanAnswer(row.answer, this.answerMaxChars);
+    const questionText = this.cleanAnswer(row.question, 500);
     const reply =
-      `Kategori hasil klasifikasi: ${kategoriPrediksi}\n\n` +
+      `Kategori hasil klasifikasi: ${kategoriAkhir}\n\n` +
       `Pertanyaan terkait:\n${questionText}\n\n` +
       `Penjelasan hukum:\n${answerText}\n\n` +
-      `Sumber: ${best.link || '-'}\n` +
+      `Sumber: ${row.link || '-'}\n` +
       `Skor kemiripan: ${skorTerbaik}\n\n` +
       `Catatan: Jawaban ini diambil dari dataset Legal QA berdasarkan kemiripan teks. Informasi ini merupakan konsultasi awal dan bukan pengganti nasihat advokat.`;
 
-    const hits: DatasetHit[] = [{ row: best, score: skorTerbaik }];
-    return { reply, intent, category: kategoriPrediksi ?? null, score: skorTerbaik, link: best.link || null, question: questionText, hits };
+    const resultHits: DatasetHit[] = [{ row, score: skorTerbaik }];
+    return { reply, intent, category: kategoriAkhir, score: skorTerbaik, link: row.link || null, question: questionText, hits: resultHits };
   }
   private bestClassificationMatch(text: string): ClassificationRow | null {
     if (!this.classificationRows.length) return null;
@@ -338,7 +317,8 @@ export class LegalQaService implements OnModuleInit {
   /** Konteks ringkas untuk AI eksternal (3 hit teratas). */
   buildContext(message: string): string {
     if (!this.qaRows.length) return '';
-    const hits = this.search(message, this.predictCategory(message)).slice(0, 3);
+    const kategori = this.predictCategory(message);
+    const hits = this.search(message, kategori ? [kategori] : null).slice(0, 3);
     if (!hits.length) return '';
     const lines = hits.map((h, i) => {
       const head = (h.row.title || h.row.question).trim();
@@ -392,8 +372,51 @@ export class LegalQaService implements OnModuleInit {
     return 'laporan';
   }
 
-  // ── Klasifikasi kategori (port model LinearSVC) ───────────
+  // ── Klasifikasi kategori (kata kunci ditetapkan terlebih dahulu agar kasus umum
+  //    seperti penipuan tidak tertukar dengan pencemaran nama baik, lalu model ML
+  //    sebagai cadangan hanya jika cukup yakin) ─────────────────────────────────
+  private classifyByKeywords(text: string): string | null {
+    const has = (re: RegExp) => re.test(text);
+    // Tuduhan palsu tentang penipuan terhadap diri sendiri = pencemaran nama baik (reputasi)
+    if (has(/dituduh|diakusasi|tuduhan/) && has(/penipuan|tipu|gelap/)) {
+      return 'Pencemaran Nama Baik';
+    }
+    // Korban penipuan / scam / penggelapan / barang tidak dikirim / penjual hilang
+    if (
+      has(/penipuan|penggelapan|ditipu|tertipu|modus|scam/) ||
+      has(/investasi bodong|janji keuntungan besar/) ||
+      has(/transfer uang|bayar.*barang tidak|barang tidak dikirim|barang nggak dikirim/) ||
+      has(/pesanan.*tidak datang|pesanan.*nggak dikirim/) ||
+      has(/penjual.*hilang|akun penjual.*hilang|penjual nggak bisa dihubungi|marketplace.*tipu|tipu.*marketplace/) ||
+      has(/titipan|pinjam tidak kembali|dipinjam tidak dikembalikan|barang titipan|digelapkan|uang.*dipakai buat kepentingan pribadi/)
+    ) {
+      return 'Penipuan dan Penggelapan';
+    }
+    // Pencemaran nama baik / fitnah / rumor bohong / gosong bohong
+    if (
+      has(/pencemaran|fitnah|difitnah|kabar bohong|cerita bohong|tuduhan palsu|tuduhan tidak benar|gosip bohong|nama baik|dicemarkan|menjelek-jelekkan|menyebarkan bohong|menyebarkan palsu|rumor bohong|hinaan|menuduh.*tanpa bukti/)
+    ) {
+      return 'Pencemaran Nama Baik';
+    }
+    // Pencurian
+    if (
+      has(/pencurian|\bcuri\b|dicuri|maling|mobil hilang|motor hilang|sepeda hilang|barang hilang|dompet.*diambil|tas.*dibawa|helm hilang|kehilangan barang|dicuri/)
+    ) {
+      return 'Pencurian';
+    }
+    // Penganiayaan / kekerasan fisik
+    if (
+      has(/penganiayaan|dipukul|dianiaya|dikeroyok|ditendang|ditampar|kekerasan fisik|serang secara fisik|dihajar|ditantuk|cecok.*pukul|pukul.*cecok/)
+    ) {
+      return 'Penganiayaan';
+    }
+    return null;
+  }
+
   private predictCategory(text: string): string | null {
+    const override = this.classifyByKeywords(text);
+    if (override) return override;
+
     if (!this.classificationRows.length || !this.clsWeights.length) return null;
     const vector = this.transform(text, this.clsIdf);
     if (!vector.size) return null;
@@ -407,11 +430,14 @@ export class LegalQaService implements OnModuleInit {
     });
     let best = 0;
     for (let i = 1; i < scores.length; i++) if (scores[i] > scores[best]) best = i;
+    const sorted = scores.slice().sort((a, b) => b - a);
+    const margin = sorted[0] - sorted[1];
+    if (margin < 0.6) return null;
     return this.clsLabels[best] ?? null;
   }
 
   // ── Pencarian kemiripan (TF-IDF + lexical/phrase boost, fallback global) ──
-  private search(text: string, predictedCategory: string | null): DatasetHit[] {
+  private search(text: string, allowedCategories: string[] | null): DatasetHit[] {
     const queryNorm = this.normalize(text);
     const queryTokens = this.queryTokens(queryNorm);
     if (!queryTokens.length) return this.qaRows.slice(0, 5).map((row) => ({ row, score: 0 }));
@@ -483,9 +509,11 @@ export class LegalQaService implements OnModuleInit {
         if (has(/kerja|tempat kerja/) && rowHas(/spill.*identitas|medsos/) && !rowHasAll(/kerja|tempat kerja/)) boost -= 0.25;
       }
 
-      // Bonus kategori prediksi (soft, bukan hard filter) + penalti mismatch halus.
-      if (predictedCategory) {
-        const matchCat = row.categories.some((c) => c.trim().toLowerCase() === predictedCategory.trim().toLowerCase() || c.toLowerCase().includes(predictedCategory.toLowerCase()));
+      // Bonus jika baris termasuk dalam kategori yang diizinkan (prediksi atau semua kategori saat fallback).
+      if (allowedCategories) {
+        const matchCat = row.categories.some((c) =>
+          allowedCategories.some((ac) => c.trim().toLowerCase() === ac.trim().toLowerCase() || c.toLowerCase().includes(ac.trim().toLowerCase()))
+        );
         boost += matchCat ? 0.07 : -0.03;
       }
 

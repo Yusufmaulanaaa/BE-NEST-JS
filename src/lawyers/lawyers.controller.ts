@@ -29,6 +29,15 @@ export class LawyersController {
     return this.lawyers.search(query);
   }
 
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('lawyer')
+  @Get('me')
+  async me(@CurrentUser() user: AuthUser) {
+    const me = await this.auth.me(user.id);
+    return this.lawyers.getOrCreateProfile(user.id, me.name);
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.lawyers.findOne(id);

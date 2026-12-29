@@ -11,6 +11,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
 import { User, UserRole } from '../users/user.entity';
+import { Lawyer } from '../lawyers/lawyer.entity';
 import { LoginDto, RegisterDto, UpdateUserRoleDto } from './auth.dto';
 
 @Injectable()
@@ -19,6 +20,7 @@ export class AuthService implements OnModuleInit {
 
   constructor(
     @InjectRepository(User) private readonly users: Repository<User>,
+    @InjectRepository(Lawyer) private readonly lawyers: Repository<Lawyer>,
     private readonly jwt: JwtService,
   ) {}
 
@@ -48,7 +50,13 @@ export class AuthService implements OnModuleInit {
   }
 
   private publicUser(u: User) {
-    return { id: u.id, name: u.name, email: u.email, role: u.role };
+    return {
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      createdAt: u.createdAt,
+    };
   }
 
   private async tokenFor(u: User) {
@@ -86,7 +94,8 @@ export class AuthService implements OnModuleInit {
   }
 
   async getAllUsers() {
-    return this.users.find({ order: { createdAt: 'DESC' } });
+    const users = await this.users.find({ order: { createdAt: 'DESC' } });
+    return users.map((u) => this.publicUser(u));
   }
 
   async updateUserRole(id: string, dto: UpdateUserRoleDto) {
@@ -94,7 +103,9 @@ export class AuthService implements OnModuleInit {
     if (!user) throw new NotFoundException('Pengguna tidak ditemukan');
     if (dto.name !== undefined) user.name = dto.name.trim();
     if (dto.role !== undefined) user.role = dto.role as UserRole;
-    return this.users.save(user);
+    const saved = await this.users.save(user);
+    await this.syncLawyerName(saved.id, saved.name);
+    return this.publicUser(saved);
   }
 
   async deleteUser(id: string) {
@@ -107,7 +118,19 @@ export class AuthService implements OnModuleInit {
   async updateMyProfile(id: string, name: string) {
     const user = await this.users.findOne({ where: { id } });
     if (!user) throw new NotFoundException('Pengguna tidak ditemukan');
-    if (name && name.trim()) user.name = name.trim();
-    return this.users.save(user);
+    if (name && name.trim()) {
+      user.name = name.trim();
+      await this.users.save(user);
+      await this.syncLawyerName(user.id, user.name);
+    }
+    return this.publicUser(user);
+  }
+
+  /** Samakan nama pada profil pengacara bila akun tersebut punya profil lawyer. */
+  private async syncLawyerName(userId: string, name: string) {
+    const profile = await this.lawyers.findOne({ where: { userId } });
+    if (!profile || profile.name === name) return;
+    profile.name = name;
+    await this.lawyers.save(profile);
   }
 }

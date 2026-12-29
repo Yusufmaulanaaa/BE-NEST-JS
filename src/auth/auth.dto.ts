@@ -8,7 +8,7 @@ export class RegisterDto {
   @IsString() @MinLength(2) @MaxLength(60) name: string;
   @Transform(normalizeEmail) @IsEmail() email: string;
   @IsString() @MinLength(8) @MaxLength(72) password: string;
-  @IsOptional() @IsString() role?: 'client' | 'lawyer' | 'admin';
+  @IsOptional() @IsIn(['client', 'lawyer']) role?: 'client' | 'lawyer';
 }
 
 export class LoginDto {
