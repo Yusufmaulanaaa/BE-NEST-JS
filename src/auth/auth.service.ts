@@ -14,11 +14,11 @@ export class AuthService {
   ) {}
 
   private publicUser(u: User) {
-    return { id: u.id, name: u.name, email: u.email };
+    return { id: u.id, name: u.name, email: u.email, role: u.role };
   }
 
   private async tokenFor(u: User) {
-    return { accessToken: await this.jwt.signAsync({ sub: u.id, email: u.email }), user: this.publicUser(u) };
+    return { accessToken: await this.jwt.signAsync({ sub: u.id, email: u.email, role: u.role }), user: this.publicUser(u) };
   }
 
   async register(dto: RegisterDto) {
@@ -30,6 +30,7 @@ export class AuthService {
         name: dto.name.trim(),
         email: dto.email,
         passwordHash: await bcrypt.hash(dto.password, 10),
+        role: dto.role ?? 'client',
       }),
     );
     return this.tokenFor(user);
