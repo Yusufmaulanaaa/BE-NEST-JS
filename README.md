@@ -57,6 +57,39 @@ final data = jsonDecode(res.body); // data['message']['content'], data['lawyers'
 `baseUrl`: emulator Android memakai `http://10.0.2.2:3000`, Chrome/iOS simulator memakai `http://localhost:3000`.
 Simpan token dengan `flutter_secure_storage`.
 
+## Deploy dan akses (no error)
+
+### 1) Jalankan server
+```bash
+npm run build
+npm start
+# API: http://localhost:3000/api  |  Docs: http://localhost:3000/docs
+```
+Pengembangan: `npm run start:dev`.
+
+### 2) Hubungkan Flutter
+- Android emulator: `http://10.0.2.2:3000` (default)
+- iOS simulator / desktop / Windows: `http://localhost:3000` (default)
+- HP fisik di Wi-Fi yang sama: pakai IP komputer, contoh `http://192.168.57.74:3000`; pastikan Windows Firewall mengizinkan Node/port 3000 di jaringan private.
+```bash
+flutter run --dart-define=API_BASE_URL=http://192.168.57.74:3000
+flutter build apk --release --dart-define=API_BASE_URL=http://192.168.57.74:3000
+```
+
+### 3) Publik (akses dari mana saja)
+Tunnel cepat Cloudflare (tanpa akun, sementara):
+```bash
+cloudflared tunnel --url http://localhost:3000
+```
+Pakai URL `https://....trycloudflare.com` sebagai `API_BASE_URL`. URL sementara dan bisa berubah saat tunnel restart. Untuk produksi, deploy ke host Node (Railway/Render/Fly/VPS) dan atur:
+- `JWT_SECRET` acak panjang
+- `CORS_ORIGIN` domain frontend (jangan kosong di production)
+- `DATABASE_URL` PostgreSQL, `DB_SYNC=false` + migrasi TypeORM
+
+### 4) Database
+- Default: SQLite `hukumin.sqlite` (file lokal, otomatis tersimpan).
+- PostgreSQL: isi `DATABASE_URL=postgres://user:password@host:5432/db` (server PostgreSQL harus tersedia), lalu restart. `pg` dan TypeORM sudah terpasang.
+
 ## Catatan keamanan dan batasan
 - Atur `JWT_SECRET` acak dan panjang, dan `CORS_ORIGIN` ke domain aplikasi di produksi. Gunakan HTTPS (lewat reverse proxy).
 - Rate limit: 100 permintaan/menit umum, 20/menit untuk chat, 10/menit untuk login/register.
