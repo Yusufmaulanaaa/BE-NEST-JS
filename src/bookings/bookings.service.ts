@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Not, Repository } from 'typeorm';
+import { In, Not, Repository } from 'typeorm';
 import { Lawyer } from '../lawyers/lawyer.entity';
+import { User } from '../users/user.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Booking } from './booking.entity';
 import { CreateBookingDto } from './bookings.dto';
@@ -13,6 +14,7 @@ export class BookingsService {
   constructor(
     @InjectRepository(Booking) private readonly bookings: Repository<Booking>,
     @InjectRepository(Lawyer) private readonly lawyers: Repository<Lawyer>,
+    @InjectRepository(User) private readonly users: Repository<User>,
     private readonly notifications: NotificationsService,
   ) {}
 
@@ -82,6 +84,21 @@ export class BookingsService {
       where: { userId, ...(status ? { status } : {}) },
       order: { date: 'DESC', time: 'DESC' },
     });
+  }
+
+  /** Semua konsultasi yang melibatkan pengacara milik userId (termasuk yang masuk). */
+  async incoming(userId: string) {
+    const lawyer = await this.lawyers.findOne({ where: { userId } });
+    if (!lawyer) return [];
+    const rows = await this.bookings.find({
+      where: { lawyerId: lawyer.id },
+      order: { date: 'DESC', time: 'DESC' },
+      relations: { lawyer: true },
+    });
+    if (!rows.length) return [];
+    const users = await this.users.find({ where: { id: In(rows.map((r) => r.userId)) } });
+    const names = new Map(users.map((u) => [u.id, u.name]));
+    return rows.map((b) => ({ ...b, clientName: names.get(b.userId) ?? 'Klien' }));
   }
 
   private async mine(userId: string, id: string) {

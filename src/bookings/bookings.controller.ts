@@ -21,6 +21,11 @@ export class BookingsController {
     return this.service.create(user.id, dto);
   }
 
+  @Get('incoming')
+  incoming(@CurrentUser() user: AuthUser) {
+    return this.service.incoming(user.id);
+  }
+
   @Get()
   list(@CurrentUser() user: AuthUser, @Query() q: BookingListQueryDto) {
     return this.service.list(user.id, q.status);

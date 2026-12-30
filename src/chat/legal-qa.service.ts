@@ -79,8 +79,8 @@ export interface LegalQaStatus {
   hint: string | null;
 }
 
-const DEFAULT_THRESHOLD = 0.02;
-const MIN_QA_CONFIDENCE = 0.05;
+const DEFAULT_THRESHOLD = 0.01;
+const MIN_QA_CONFIDENCE = 0.01;
 
 @Injectable()
 export class LegalQaService implements OnModuleInit {
@@ -432,7 +432,7 @@ export class LegalQaService implements OnModuleInit {
     for (let i = 1; i < scores.length; i++) if (scores[i] > scores[best]) best = i;
     const sorted = scores.slice().sort((a, b) => b - a);
     const margin = sorted[0] - sorted[1];
-    if (margin < 0.6) return null;
+    if (margin < 0.15) return null;
     return this.clsLabels[best] ?? null;
   }
 
