@@ -5,7 +5,7 @@ export class Lawyer {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column() name: string;
   @Column() role: string;
-  @Column({ nullable: true, unique: true }) userId?: string;
+  @Column({ type: 'text', nullable: true, unique: true }) userId?: string;
   @Column() specialty: string;
   @Column() city: string;
   @Column('float') rating: number;
@@ -16,6 +16,10 @@ export class Lawyer {
   @Column('int') pricePerHour: number;
   @Column() photoUrl: string;
   @Column('text') about: string;
+  @Column({ type: 'text', nullable: true }) education?: string | null;
+  @Column({ type: 'text', nullable: true }) certification?: string | null;
+  @Column({ type: 'simple-json', nullable: true }) languages?: string[];
+  @Column({ type: 'simple-json', nullable: true }) consultationModes?: string[];
   @Column({ default: true }) verified: boolean;
   @Column('simple-json') practiceAreas: string[];
   @OneToMany(() => Review, (r) => r.lawyer) reviews: Review[];

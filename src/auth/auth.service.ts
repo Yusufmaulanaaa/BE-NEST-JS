@@ -55,7 +55,13 @@ export class AuthService implements OnModuleInit {
       name: u.name,
       email: u.email,
       role: u.role,
+      photoUrl: u.photoUrl ?? null,
+      phone: u.phone ?? null,
+      bio: u.bio ?? null,
+      city: u.city ?? null,
+      birthDate: u.birthDate ?? null,
       createdAt: u.createdAt,
+      updatedAt: u.updatedAt,
     };
   }
 
@@ -103,6 +109,8 @@ export class AuthService implements OnModuleInit {
     if (!user) throw new NotFoundException('Pengguna tidak ditemukan');
     if (dto.name !== undefined) user.name = dto.name.trim();
     if (dto.role !== undefined) user.role = dto.role as UserRole;
+    if (dto.photoUrl !== undefined) user.photoUrl = dto.photoUrl?.trim() || null;
+    if (dto.phone !== undefined) user.phone = dto.phone?.trim() || null;
     const saved = await this.users.save(user);
     await this.syncLawyerName(saved.id, saved.name);
     return this.publicUser(saved);
@@ -115,14 +123,17 @@ export class AuthService implements OnModuleInit {
     return { id };
   }
 
-  async updateMyProfile(id: string, name: string) {
+  async updateMyProfile(id: string, dto: UpdateUserRoleDto) {
     const user = await this.users.findOne({ where: { id } });
     if (!user) throw new NotFoundException('Pengguna tidak ditemukan');
-    if (name && name.trim()) {
-      user.name = name.trim();
-      await this.users.save(user);
-      await this.syncLawyerName(user.id, user.name);
-    }
+    if (dto.name !== undefined && dto.name.trim()) user.name = dto.name.trim();
+    if (dto.photoUrl !== undefined) user.photoUrl = dto.photoUrl?.trim() || null;
+    if (dto.phone !== undefined) user.phone = dto.phone?.trim() || null;
+    if (dto.bio !== undefined) user.bio = dto.bio?.trim() || null;
+    if (dto.city !== undefined) user.city = dto.city?.trim() || null;
+    if (dto.birthDate !== undefined) user.birthDate = dto.birthDate?.trim() || null;
+    await this.users.save(user);
+    await this.syncLawyerName(user.id, user.name);
     return this.publicUser(user);
   }
 

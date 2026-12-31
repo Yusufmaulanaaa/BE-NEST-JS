@@ -43,7 +43,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @Patch('me')
   updateMyProfile(@CurrentUser() user: AuthUser, @Body() dto: UpdateUserRoleDto) {
-    return this.auth.updateMyProfile(user.id, dto.name ?? '');
+    return this.auth.updateMyProfile(user.id, dto);
   }
 
   @ApiBearerAuth()

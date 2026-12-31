@@ -25,6 +25,10 @@ export class UpdateLawyerProfileDto {
   @IsOptional() @Type(() => Number) @IsNumber() @Min(0) @Max(1000000) pricePerHour?: number;
   @IsOptional() @IsString() @MaxLength(2000) about?: string;
   @IsOptional() @IsString() @MaxLength(500) photoUrl?: string;
+  @IsOptional() @IsString() @MaxLength(200) education?: string;
+  @IsOptional() @IsString() @MaxLength(200) certification?: string;
+  @IsOptional() @IsString() @MaxLength(300) languages?: string;
+  @IsOptional() @IsString() @MaxLength(300) consultationModes?: string;
 }
 
 /** Admin verifikasi pengacara. */

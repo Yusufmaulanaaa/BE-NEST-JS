@@ -19,6 +19,11 @@ export class LoginDto {
 export class UpdateUserRoleDto {
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsIn(['client', 'lawyer', 'admin']) role?: string;
+  @IsOptional() @IsString() @MaxLength(500) photoUrl?: string;
+  @IsOptional() @IsString() @MaxLength(30) phone?: string;
+  @IsOptional() @IsString() @MaxLength(1000) bio?: string;
+  @IsOptional() @IsString() @MaxLength(80) city?: string;
+  @IsOptional() @IsString() @MaxLength(10) birthDate?: string;
 }
 
 export class VerifyLawyerDto {

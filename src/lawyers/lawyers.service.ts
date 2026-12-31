@@ -102,6 +102,10 @@ export class LawyersService implements OnModuleInit {
       about: '',
       verified: false,
       practiceAreas: [],
+      education: null,
+      certification: null,
+      languages: [],
+      consultationModes: [],
       userId,
     });
     return this.lawyers.save(created);
@@ -116,7 +120,18 @@ export class LawyersService implements OnModuleInit {
       lawyer.pricePerHour = Math.round(Number(dto.pricePerHour));
     if (dto.about !== undefined) lawyer.about = dto.about.trim();
     if (dto.photoUrl !== undefined) lawyer.photoUrl = dto.photoUrl.trim();
+    if (dto.education !== undefined) lawyer.education = dto.education.trim() || null;
+    if (dto.certification !== undefined) lawyer.certification = dto.certification.trim() || null;
+    if (dto.languages !== undefined) lawyer.languages = this.parseList(dto.languages);
+    if (dto.consultationModes !== undefined) lawyer.consultationModes = this.parseList(dto.consultationModes);
     return this.lawyers.save(lawyer);
+  }
+
+  private parseList(raw: string): string[] {
+    return raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
   }
 
   async verifyLawyer(id: string, verified: boolean) {
